@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>极简连线 - Pipe Connect</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #1a1a2e;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: white;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 8px;
+      text-align: center;
+    }
+
+    .level-indicator {
+      font-size: 1rem;
+      color: rgba(255, 255, 255, 0.6);
+      margin-bottom: 24px;
+    }
+
+    .level-indicator.complete {
+      animation: blink 0.8s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .game-container {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .endpoint {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      position: relative;
+    }
+
+    .endpoint.start {
+      background: #4ade80;
+      box-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+    }
+
+    .endpoint.end {
+      background: #fb923c;
+      box-shadow: 0 0 20px rgba(251, 146, 60, 0.5);
+    }
+
+    .endpoint::after {
+      content: '';
+      position: absolute;
+      width: 30px;
+      height: 8px;
+      background: #666;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .endpoint.start::after {
+      right: -23px;
+    }
+
+    .endpoint.end::after {
+      left: -23px;
+    }
+
+    .endpoint.start.connected::after {
+      background: #00d9ff;
+      box-shadow: 0 0 10px rgba(0, 217, 255, 0.6);
+    }
+
+    .endpoint.end.connected::after {
+      background: #00d9ff;
+      box-shadow: 0 0 10px rgba(0, 217, 255, 0.6);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 4px;
+      border-radius: 12px;
+    }
+
+    .cell {
+      width: 80px;
+      height: 80px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 8px;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.2s;
+    }
+
+    .cell:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .cell:active {
+      transform: scale(0.95);
+    }
+
+    .pipe {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      transform: translate(-50%, -50%);
+      transition: transform 0.2s ease-out;
+    }
+
+    .pipe-line {
+      position: absolute;
+      background: #666;
+      border-radius: 4px;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .pipe.connected .pipe-line {
+      background: #00d9ff;
+      box-shadow: 0 0 12px rgba(0, 217, 255, 0.6);
+    }
+
+    /* I 型管线 - 横向 */
+    .pipe-I .pipe-line {
+      width: 100%;
+      height: 8px;
+      top: 50%;
+      left: 0;
+      transform: translateY(-50%);
+    }
+
+    /* L 型管线 - 上右开口 */
+    .pipe-L .pipe-line-1 {
+      width: 8px;
+      height: 50%;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .pipe-L .pipe-line-2 {
+      width: 50%;
+      height: 8px;
+      top: 50%;
+      right: 0;
+      transform: translateY(-50%);
+    }
+
+    .pipe-L .pipe-line-3 {
+      width: 8px;
+      height: 8px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+    }
+
+    .steps {
+      font-size: 1.2rem;
+      margin-bottom: 24px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .buttons {
+      display: flex;
+      gap: 16px;
+    }
+
+    .btn {
+      padding: 12px 32px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      color: white;
+    }
+
+    .btn:hover {
+      transform: scale(1.05);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-reset {
+      background: linear-gradient(135deg, #4b5563, #374151);
+      box-shadow: 0 4px 15px rgba(75, 85, 99, 0.4);
+    }
+
+    .btn-next {
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+    }
+
+    .btn-next:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* 弹窗 */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.7);
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+
+    .modal.show {
+      display: flex;
+    }
+
+    .modal-content {
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      padding: 40px;
+      border-radius: 16px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      animation: popIn 0.3s ease-out;
+    }
+
+    @keyframes popIn {
+      from {
+        transform: scale(0.8);
+        opacity: 0;
+      }
+      to {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .modal h2 {
+      font-size: 2rem;
+      margin-bottom: 16px;
+    }
+
+    .modal p {
+      font-size: 1.2rem;
+      margin-bottom: 24px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    /* 移动端适配 */
+    @media (max-width: 480px) {
+      h1 {
+        font-size: 1.5rem;
+      }
+
+      .cell {
+        width: 60px;
+        height: 60px;
+      }
+
+      .endpoint {
+        width: 30px;
+        height: 30px;
+        font-size: 1rem;
+      }
+
+      .endpoint::after {
+        width: 20px;
+        height: 6px;
+      }
+
+      .endpoint.start::after {
+        right: -15px;
+      }
+
+      .endpoint.end::after {
+        left: -15px;
+      }
+
+      .game-container {
+        gap: 8px;
+      }
+
+      .btn {
+        padding: 10px 24px;
+        font-size: 0.9rem;
+      }
+    }
+
+    /* 撒花效果 */
+    .confetti {
+      position: fixed;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      animation: fall 3s linear forwards;
+    }
+
+    @keyframes fall {
+      to {
+        transform: translateY(100vh) rotate(720deg);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>🔌 极简连线</h1>
+  <div class="level-indicator" id="levelIndicator">第 1 关 / 共 5 关</div>
+
+  <div class="game-container">
+    <div class="endpoint start" id="startPoint"></div>
+    <div class="grid" id="grid"></div>
+    <div class="endpoint end" id="endPoint"></div>
+  </div>
+
+  <div class="steps">步数：<span id="stepCount">0</span></div>
+
+  <div class="buttons">
+    <button class="btn btn-reset" id="resetBtn">重置</button>
+    <button class="btn btn-next" id="nextBtn" disabled>下一关</button>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <h2 id="modalTitle">🎉 连接成功！</h2>
+      <p id="modalText">用了 0 步</p>
+      <button class="btn btn-next" id="modalBtn">下一关</button>
+    </div>
+  </div>
+
+  <script>
+    // 管线开口说明：
+    // I 型: 0°=左右(连接方向1和3), 90°=上下(连接方向0和2)
+    // L 型: 0°=上右(└), 90°=右下(┌), 180°=下左(┐), 270°=左上(┘)
+    // 方向: 0=上, 1=右, 2=下, 3=左
+
+    // 关卡配置 - 每关都经过验证可以通关
+    const LEVELS = [
+      // 第1关：入门 - 中间行全是横向I型直穿
+      // 通路：起点(左) → (1,0) → (1,1) → (1,2) → 终点(右)
+      {
+        grid: [
+          ['I', 'I', 'I'],
+          ['I', 'I', 'I'],  // 通路行
+          ['I', 'I', 'I']
+        ],
+        solution: [
+          [90, 90, 90],   // 非通路格子，竖向
+          [0, 0, 0],      // 全部横向(0°)左右开口
+          [90, 90, 90]
+        ],
+        scrambleSteps: 3
+      },
+      // 第2关：转弯 - 上绕行
+      // 通路：起点 → (1,0) → (0,0) → (0,1) → (0,2) → (1,2) → 终点
+      // (1,0)需要左上=270°, (0,0)需要右下=90°, (0,1)需要左右=I型0°
+      // (0,2)需要下左=180°, (1,2)需要上右=0°
+      {
+        grid: [
+          ['L', 'I', 'L'],
+          ['L', 'I', 'L'],
+          ['I', 'I', 'I']
+        ],
+        solution: [
+          [90, 0, 180],   // (0,0)右下, (0,1)左右, (0,2)下左
+          [270, 90, 0],   // (1,0)左上, (1,1)随意, (1,2)上右
+          [90, 90, 90]
+        ],
+        scrambleSteps: 4
+      },
+      // 第3关：下绕行
+      // 通路：起点 → (1,0) → (2,0) → (2,1) → (2,2) → (1,2) → 终点
+      // (1,0)需要左下=180°, (2,0)需要上右=0°, (2,1)需要左右=I型0°
+      // (2,2)需要左上=270°, (1,2)需要下右=90°
+      {
+        grid: [
+          ['I', 'I', 'I'],
+          ['L', 'I', 'L'],
+          ['L', 'I', 'L']
+        ],
+        solution: [
+          [90, 90, 90],   // 非通路
+          [180, 90, 90],  // (1,0)下左, (1,2)右下(连接下和右)
+          [0, 0, 270]     // (2,0)上右, (2,1)左右, (2,2)左上
+        ],
+        scrambleSteps: 5
+      },
+      // 第4关：S形路径
+      // 通路：起点 → (1,0) → (0,0) → (0,1) → (1,1) → (2,1) → (2,2) → (1,2) → 终点
+      // (1,0)左上=270°, (0,0)右下=90°, (0,1)下左=180°
+      // (1,1)上下=I型90°, (2,1)上右=L型0°, (2,2)左上=270°, (1,2)下右=90°
+      {
+        grid: [
+          ['L', 'L', 'I'],
+          ['L', 'I', 'L'],
+          ['I', 'L', 'L']
+        ],
+        solution: [
+          [90, 180, 90],  // (0,0)右下, (0,1)下左
+          [270, 90, 90],  // (1,0)左上, (1,1)上下, (1,2)右下
+          [90, 0, 270]    // (2,1)上右, (2,2)左上
+        ],
+        scrambleSteps: 6
+      },
+      // 第5关：大师 - 完整蛇形
+      // 通路：起点 → (1,0) → (2,0) → (2,1) → (1,1) → (0,1) → (0,2) → (1,2) → 终点
+      // (1,0)下左=180°, (2,0)上右=0°, (2,1)左上=270°
+      // (1,1)上下=I型90°, (0,1)右下=90°, (0,2)下左=180°, (1,2)上右=0°
+      {
+        grid: [
+          ['I', 'L', 'L'],
+          ['L', 'I', 'L'],
+          ['L', 'L', 'I']
+        ],
+        solution: [
+          [90, 90, 180],  // (0,1)右下, (0,2)下左
+          [180, 90, 0],   // (1,0)下左, (1,1)上下, (1,2)上右
+          [0, 270, 90]    // (2,0)上右, (2,1)左上
+        ],
+        scrambleSteps: 7
+      }
+    ];
+
+    // 管线在不同角度下的开口方向
+    // 方向: 0=上, 1=右, 2=下, 3=左
+    const PIPE_OPENINGS = {
+      'I': {
+        0: [1, 3],    // 横向：左右
+        90: [0, 2],   // 纵向：上下
+        180: [1, 3],
+        270: [0, 2]
+      },
+      'L': {
+        0: [0, 1],    // 上右 └
+        90: [1, 2],   // 右下 ┌
+        180: [2, 3],  // 下左 ┐
+        270: [0, 3]   // 上左 ┘
+      }
+    };
+
+    // 方向的反向
+    const OPPOSITE = { 0: 2, 1: 3, 2: 0, 3: 1 };
+
+    // 方向对应的行列偏移
+    const DIR_OFFSET = {
+      0: [-1, 0],  // 上
+      1: [0, 1],   // 右
+      2: [1, 0],   // 下
+      3: [0, -1]   // 左
+    };
+
+    // 游戏状态
+    let gameState = {
+      currentLevel: 1,
+      steps: 0,
+      grid: [],
+      rotations: [],
+      initialRotations: [],
+      isComplete: false
+    };
+
+    // DOM 元素
+    const gridEl = document.getElementById('grid');
+    const stepCountEl = document.getElementById('stepCount');
+    const levelIndicatorEl = document.getElementById('levelIndicator');
+    const resetBtn = document.getElementById('resetBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalText = document.getElementById('modalText');
+    const modalBtn = document.getElementById('modalBtn');
+    const startPoint = document.getElementById('startPoint');
+    const endPoint = document.getElementById('endPoint');
+
+    // 初始化关卡
+    function initLevel(levelNum) {
+      const level = LEVELS[levelNum - 1];
+      gameState.currentLevel = levelNum;
+      gameState.steps = 0;
+      gameState.isComplete = false;
+      gameState.grid = level.grid.map(row => [...row]);
+      gameState.rotations = level.solution.map(row => [...row]);
+
+      // 随机打乱
+      scrambleGrid(level.scrambleSteps);
+
+      // 保存初始状态用于重置
+      gameState.initialRotations = gameState.rotations.map(row => [...row]);
+
+      renderGrid();
+      updateUI();
+    }
+
+    // 打乱网格
+    function scrambleGrid(steps) {
+      for (let i = 0; i < steps; i++) {
+        const row = Math.floor(Math.random() * 3);
+        const col = Math.floor(Math.random() * 3);
+        const rotateSteps = Math.floor(Math.random() * 3) + 1; // 1-3次90度
+        gameState.rotations[row][col] = (gameState.rotations[row][col] + rotateSteps * 90) % 360;
+      }
+
+      // 确保打乱后不是已完成状态
+      if (checkConnection()) {
+        // 如果已连通，再打乱一下
+        const row = 1;
+        const col = 1;
+        gameState.rotations[row][col] = (gameState.rotations[row][col] + 90) % 360;
+      }
+    }
+
+    // 渲染网格
+    function renderGrid() {
+      gridEl.innerHTML = '';
+
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.row = row;
+          cell.dataset.col = col;
+
+          const pipe = document.createElement('div');
+          const type = gameState.grid[row][col];
+          const rotation = gameState.rotations[row][col];
+
+          pipe.className = `pipe pipe-${type}`;
+          pipe.style.transform = `translate(-50%, -50%) rotate(${rotation}deg)`;
+          pipe.dataset.row = row;
+          pipe.dataset.col = col;
+
+          if (type === 'I') {
+            const line = document.createElement('div');
+            line.className = 'pipe-line';
+            pipe.appendChild(line);
+          } else if (type === 'L') {
+            for (let i = 1; i <= 3; i++) {
+              const line = document.createElement('div');
+              line.className = `pipe-line pipe-line-${i}`;
+              pipe.appendChild(line);
+            }
+          }
+
+          cell.appendChild(pipe);
+          cell.addEventListener('click', () => rotatePipe(row, col));
+          gridEl.appendChild(cell);
+        }
+      }
+
+      updateConnectionVisuals();
+    }
+
+    // 旋转管线
+    function rotatePipe(row, col) {
+      if (gameState.isComplete) return;
+
+      gameState.rotations[row][col] = (gameState.rotations[row][col] + 90) % 360;
+      gameState.steps++;
+
+      // 更新旋转动画
+      const cell = gridEl.children[row * 3 + col];
+      const pipe = cell.querySelector('.pipe');
+      pipe.style.transform = `translate(-50%, -50%) rotate(${gameState.rotations[row][col]}deg)`;
+
+      updateUI();
+      updateConnectionVisuals();
+
+      // 检查通关
+      if (checkConnection()) {
+        gameState.isComplete = true;
+        setTimeout(() => showWinModal(), 300);
+      }
+    }
+
+    // 检查连接
+    function checkConnection() {
+      // 从起点开始 BFS
+      // 起点在左侧中间，连接到 (1, 0) 的左侧
+      const visited = new Set();
+      const queue = [];
+
+      // 检查 (1, 0) 是否有左侧开口
+      const startOpenings = getOpenings(1, 0);
+      if (!startOpenings.includes(3)) { // 3 = 左
+        return false;
+      }
+
+      queue.push([1, 0]);
+      visited.add('1,0');
+
+      while (queue.length > 0) {
+        const [row, col] = queue.shift();
+        const openings = getOpenings(row, col);
+
+        for (const dir of openings) {
+          const [dRow, dCol] = DIR_OFFSET[dir];
+          const newRow = row + dRow;
+          const newCol = col + dCol;
+
+          // 检查是否到达终点
+          if (newRow === 1 && newCol === 3) {
+            return true;
+          }
+
+          // 边界检查
+          if (newRow < 0 || newRow >= 3 || newCol < 0 || newCol >= 3) {
+            continue;
+          }
+
+          const key = `${newRow},${newCol}`;
+          if (visited.has(key)) continue;
+
+          // 检查相邻格子是否有对应开口
+          const neighborOpenings = getOpenings(newRow, newCol);
+          if (neighborOpenings.includes(OPPOSITE[dir])) {
+            visited.add(key);
+            queue.push([newRow, newCol]);
+          }
+        }
+      }
+
+      return false;
+    }
+
+    // 获取格子在当前旋转角度下的开口方向
+    function getOpenings(row, col) {
+      const type = gameState.grid[row][col];
+      const rotation = gameState.rotations[row][col];
+      return PIPE_OPENINGS[type][rotation];
+    }
+
+    // 获取连通的格子（用于高亮）
+    function getConnectedCells() {
+      const connected = new Set();
+      const queue = [];
+
+      // 检查起点连接
+      const startOpenings = getOpenings(1, 0);
+      if (!startOpenings.includes(3)) {
+        return { cells: connected, reachesEnd: false };
+      }
+
+      queue.push([1, 0]);
+      connected.add('1,0');
+      let reachesEnd = false;
+
+      while (queue.length > 0) {
+        const [row, col] = queue.shift();
+        const openings = getOpenings(row, col);
+
+        for (const dir of openings) {
+          const [dRow, dCol] = DIR_OFFSET[dir];
+          const newRow = row + dRow;
+          const newCol = col + dCol;
+
+          // 检查是否到达终点
+          if (newRow === 1 && newCol === 3) {
+            reachesEnd = true;
+            continue;
+          }
+
+          // 边界检查
+          if (newRow < 0 || newRow >= 3 || newCol < 0 || newCol >= 3) {
+            continue;
+          }
+
+          const key = `${newRow},${newCol}`;
+          if (connected.has(key)) continue;
+
+          // 检查相邻格子是否有对应开口
+          const neighborOpenings = getOpenings(newRow, newCol);
+          if (neighborOpenings.includes(OPPOSITE[dir])) {
+            connected.add(key);
+            queue.push([newRow, newCol]);
+          }
+        }
+      }
+
+      return { cells: connected, reachesEnd };
+    }
+
+    // 更新连接视觉效果
+    function updateConnectionVisuals() {
+      const { cells, reachesEnd } = getConnectedCells();
+
+      // 更新管线高亮
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+          const cell = gridEl.children[row * 3 + col];
+          const pipe = cell.querySelector('.pipe');
+          if (cells.has(`${row},${col}`)) {
+            pipe.classList.add('connected');
+          } else {
+            pipe.classList.remove('connected');
+          }
+        }
+      }
+
+      // 更新起点终点连接线
+      if (cells.has('1,0')) {
+        startPoint.classList.add('connected');
+      } else {
+        startPoint.classList.remove('connected');
+      }
+
+      if (reachesEnd) {
+        endPoint.classList.add('connected');
+      } else {
+        endPoint.classList.remove('connected');
+      }
+    }
+
+    // 更新 UI
+    function updateUI() {
+      stepCountEl.textContent = gameState.steps;
+      levelIndicatorEl.textContent = `第 ${gameState.currentLevel} 关 / 共 5 关`;
+
+      if (gameState.isComplete) {
+        levelIndicatorEl.classList.add('complete');
+        nextBtn.disabled = false;
+      } else {
+        levelIndicatorEl.classList.remove('complete');
+        nextBtn.disabled = true;
+      }
+    }
+
+    // 显示通关弹窗
+    function showWinModal() {
+      createConfetti();
+
+      if (gameState.currentLevel === 5) {
+        modalTitle.textContent = '🏆 恭喜通关全部关卡！';
+        modalText.textContent = `最后一关用了 ${gameState.steps} 步`;
+        modalBtn.textContent = '重新开始';
+      } else {
+        modalTitle.textContent = '🎉 连接成功！';
+        modalText.textContent = `用了 ${gameState.steps} 步`;
+        modalBtn.textContent = '下一关';
+      }
+
+      modal.classList.add('show');
+    }
+
+    // 创建撒花效果
+    function createConfetti() {
+      const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#96e6a1', '#dda0dd', '#f7dc6f'];
+
+      for (let i = 0; i < 50; i++) {
+        const confetti = document.createElement('div');
+        confetti.className = 'confetti';
+        confetti.style.left = Math.random() * 100 + 'vw';
+        confetti.style.top = -10 + 'px';
+        confetti.style.background = colors[Math.floor(Math.random() * colors.length)];
+        confetti.style.animationDelay = Math.random() * 2 + 's';
+        confetti.style.borderRadius = Math.random() > 0.5 ? '50%' : '0';
+        document.body.appendChild(confetti);
+
+        setTimeout(() => confetti.remove(), 5000);
+      }
+    }
+
+    // 重置当前关卡
+    function resetLevel() {
+      gameState.steps = 0;
+      gameState.isComplete = false;
+      gameState.rotations = gameState.initialRotations.map(row => [...row]);
+      renderGrid();
+      updateUI();
+    }
+
+    // 下一关
+    function goNextLevel() {
+      modal.classList.remove('show');
+
+      if (gameState.currentLevel < 5) {
+        initLevel(gameState.currentLevel + 1);
+      } else {
+        initLevel(1);
+      }
+    }
+
+    // 事件绑定
+    resetBtn.addEventListener('click', resetLevel);
+    nextBtn.addEventListener('click', goNextLevel);
+    modalBtn.addEventListener('click', goNextLevel);
+    modal.addEventListener('click', (e) => {
+      // 最后一关通关时不允许点击背景关闭
+      if (e.target === modal && gameState.currentLevel < 5) {
+        modal.classList.remove('show');
+      }
+    });
+
+    // 启动游戏
+    initLevel(1);
+  </script>
+</body>
+</html>
